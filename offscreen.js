@@ -23,25 +23,13 @@ const Clipboard = {
         if (str == '' || str == undefined) {
             str = '<empty>';
         }
-        
-        // Try modern clipboard API first
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            if (extended_mime && navigator.clipboard.write) {
-                // For HTML content
-                const clipboardItem = new ClipboardItem({
-                    'text/html': new Blob([str], { type: 'text/html' }),
-                    'text/plain': new Blob([str], { type: 'text/plain' })
-                });
-                return navigator.clipboard.write([clipboardItem]);
-            } else {
-                // For plain text
-                return navigator.clipboard.writeText(str);
-            }
-        } else {
-            // Fallback to legacy method
+
+        return new Promise((resolve, reject) => {
+            // Use legacy method which works better in offscreen documents
             clipboardBuffer.val(str);
             clipboardBuffer.select();
-            
+            clipboardBuffer.focus();
+
             const oncopyBackup = document.oncopy;
             document.oncopy = function(e) {
                 if (typeof extended_mime == "undefined" || extended_mime != true) {
@@ -51,27 +39,44 @@ const Clipboard = {
                 e.clipboardData.setData("text/html", str);
                 e.clipboardData.setData("text/plain", str);
             };
-            document.execCommand('copy');
-            document.oncopy = oncopyBackup;
-        }
+
+            try {
+                const successful = document.execCommand('copy');
+                document.oncopy = oncopyBackup;
+                if (successful) {
+                    resolve();
+                } else {
+                    reject(new Error('execCommand copy failed'));
+                }
+            } catch (error) {
+                document.oncopy = oncopyBackup;
+                reject(error);
+            }
+        });
     },
-    
+
     /**
      * Read content from clipboard
      * @returns {Promise<string>} - Clipboard content
      */
     read: function() {
-        if (navigator.clipboard && navigator.clipboard.readText) {
-            return navigator.clipboard.readText();
-        } else {
-            // Fallback to legacy method
-            return new Promise((resolve) => {
-                clipboardBuffer.val('');
-                clipboardBuffer.select();
-                document.execCommand('paste');
-                resolve(clipboardBuffer.val());
-            });
-        }
+        return new Promise((resolve, reject) => {
+            // Use legacy method which works better in offscreen documents
+            clipboardBuffer.val('');
+            clipboardBuffer.focus();
+            clipboardBuffer.select();
+
+            try {
+                const successful = document.execCommand('paste');
+                if (successful) {
+                    resolve(clipboardBuffer.val());
+                } else {
+                    reject(new Error('execCommand paste failed'));
+                }
+            } catch (error) {
+                reject(error);
+            }
+        });
     }
 };
 
@@ -82,7 +87,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.target !== 'offscreen') {
         return;
     }
-    
+
     switch (message.type) {
         case 'clipboard-write':
             Clipboard.write(message.data, message.extended_mime)
@@ -93,7 +98,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     sendResponse({ success: false, error: error.message });
                 });
             return true; // Keep message channel open for async response
-            
+
         case 'clipboard-read':
             Clipboard.read()
                 .then((data) => {
@@ -103,7 +108,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     sendResponse({ success: false, error: error.message });
                 });
             return true; // Keep message channel open for async response
-            
+
         default:
             sendResponse({ success: false, error: 'Unknown message type' });
     }
