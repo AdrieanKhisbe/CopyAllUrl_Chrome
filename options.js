@@ -1,11 +1,12 @@
-// Récupération d'une référence vers la backgroundpage
-bkg = chrome.extension.getBackgroundPage();
+// No longer need background page reference in V3
 
-// Chargement google analytics
-var _gaq = _gaq || [];
-_gaq.push(['_setAccount', bkg.AnalyticsHelper.gaAccount]);
-_gaq.push(['_trackPageview']);
-bkg.AnalyticsHelper.gaLoad(document);
+// Analytics helper for options page
+const AnalyticsHelper = {
+    gaAccount: 'UA-30512078-5',
+    trackEvent(category, action, label, value) {
+        console.log('Analytics:', category, action, label, value);
+    }
+};
 
 jQuery(document).ready(function($){
 	// Définition du bouton email
@@ -33,57 +34,57 @@ jQuery(document).ready(function($){
 	// Initialisation de l'état du formulaire
 	OptionFormManager.init();
 	
-	// Enregistrement lors du changement de format
-	$('#formats input[type=radio]').change(function(e){
-		localStorage["format"] = $(this).val();
+	// Save format changes
+	$('#formats input[type=radio]').change(async function(e){
+		await chrome.storage.local.set({"format": $(this).val()});
 		OptionFormManager.init();
 	});
 	
-	// Changement format html
-	$('#format_html_advanced input[type=radio]').change(function(e){
-		localStorage["anchor"] = $(this).val();
+	// HTML format changes
+	$('#format_html_advanced input[type=radio]').change(async function(e){
+		await chrome.storage.local.set({"anchor": $(this).val()});
 		OptionFormManager.init();
 	});
 	
-	// Changement row format (custom)
-	$('#format_custom_advanced>textarea').change(function(e){
-		localStorage["format_custom_advanced"] = $(this).val();
+	// Custom format changes
+	$('#format_custom_advanced>textarea').change(async function(e){
+		await chrome.storage.local.set({"format_custom_advanced": $(this).val()});
 		OptionFormManager.init();
 	});
 	
 	// Intelligent paste
-	$('#intelligent_paste').change(function(e){
-		localStorage["intelligent_paste"] = $(this).prop("checked");
+	$('#intelligent_paste').change(async function(e){
+		await chrome.storage.local.set({"intelligent_paste": $(this).prop("checked").toString()});
 		OptionFormManager.init();
 	});
 	
 	// Copy tabs from all windows
-	$('#walk_all_windows').change(function(e){
-		localStorage["walk_all_windows"] = $(this).prop("checked");
+	$('#walk_all_windows').change(async function(e){
+		await chrome.storage.local.set({"walk_all_windows": $(this).prop("checked").toString()});
 		OptionFormManager.init();
 	});
 	
 	// Highlighted only
-	$('#highlighted_tab_only').change(function(e){
-		localStorage["highlighted_tab_only"] = $(this).prop("checked");
+	$('#highlighted_tab_only').change(async function(e){
+		await chrome.storage.local.set({"highlighted_tab_only": $(this).prop("checked").toString()});
 		OptionFormManager.init();
 	});
 	
 	// Default action
-	$('#default_action').change(function(e){
-		localStorage["default_action"] = $(this).val();
+	$('#default_action').change(async function(e){
+		await chrome.storage.local.set({"default_action": $(this).val()});
 		OptionFormManager.init();
 	});
 	
 	// MIME type
-	$('#mime').change(function(e){
-		localStorage["mime"] = $(this).val();
+	$('#mime').change(async function(e){
+		await chrome.storage.local.set({"mime": $(this).val()});
 		OptionFormManager.init();
 	});
 	
 	// Reset
 	$('#reset_settings').click(function(e){
-		_gaq.push(['_trackEvent', 'Internal link', 'Reset settings']);
+		AnalyticsHelper.trackEvent('Internal link', 'Reset settings', '');
 		OptionFormManager.optionsReset();
 	});
 	
@@ -102,7 +103,7 @@ jQuery(document).ready(function($){
 			return;
 		}
 		var gaAction = $(this).data('galinkid') || $(this).attr('id') || $(this).text() || 'Unset';
-		_gaq.push(['_trackEvent', 'Internal link', gaAction, href]);
+		AnalyticsHelper.trackEvent('Internal link', gaAction, href);
 		if ($(this).hasClass('on-new-tab')) {
 			chrome.tabs.create({url: href});
 		} else {
@@ -110,34 +111,36 @@ jQuery(document).ready(function($){
 		}
 	});
 	
-	// Affichage notification nouvelle version dans la page d'option
-	if (bkg.UpdateManager.recentUpdate()) {
-		var content = "<h3>New version recently installed : " + chrome.runtime.getManifest().version + "</h3>"
-			+ "Check the " + '<a href="http://finalclap.github.io/CopyAllUrl_Chrome/" data-galinkid="changelog recent update">' + "changelog</a> to see what's new !<br>"
-			+ "<em>This notice will go off automatically</em>";
-		$('#recently-updated').html(content).show();
-	}
+	// Show recent update notification
+	chrome.runtime.sendMessage({type: 'check-recent-update'}, (response) => {
+		if (response && response.recentUpdate) {
+			var content = "<h3>New version recently installed : " + chrome.runtime.getManifest().version + "</h3>"
+				+ "Check the " + '<a href="http://finalclap.github.io/CopyAllUrl_Chrome/" data-galinkid="changelog recent update">' + "changelog</a> to see what's new !<br>"
+				+ "<em>This notice will go off automatically</em>";
+			$('#recently-updated').html(content).show();
+		}
+	});
 	
 	// Tracking events
 	$('.hero-unit .paypal-donate form').click(function(e){
 		e.stopImmediatePropagation();
-		_gaq.push(['_trackEvent', 'Donate', 'Paypal', 'Header']);
+		AnalyticsHelper.trackEvent('Donate', 'Paypal', 'Header');
 	});
 	$('#donate-paypal form').click(function(e){
 		e.stopImmediatePropagation();
-		_gaq.push(['_trackEvent', 'Donate', 'Paypal', 'About']);
+		AnalyticsHelper.trackEvent('Donate', 'Paypal', 'About');
 	});
 	$('#donate-flattr a').click(function(e){
 		e.stopImmediatePropagation();
-		_gaq.push(['_trackEvent', 'Donate', 'Flattr', 'About']);
+		AnalyticsHelper.trackEvent('Donate', 'Flattr', 'About');
 	});
 	$('#donate-bitcoin img').click(function(e){
 		e.stopImmediatePropagation();
-		_gaq.push(['_trackEvent', 'Donate', 'Bitcoin', 'About']);
+		AnalyticsHelper.trackEvent('Donate', 'Bitcoin', 'About');
 	});
 	$('#contact-link').click(function(e){
 		e.stopImmediatePropagation();
-		_gaq.push(['_trackEvent', 'Internal link', 'Email']);
+		AnalyticsHelper.trackEvent('Internal link', 'Email', '');
 	});
 	$('a').click(function(e){
 		var href = $(this).attr('href');
@@ -150,7 +153,7 @@ jQuery(document).ready(function($){
 		}
 		e.stopImmediatePropagation();
 		var gaAction = $(this).data('galinkid') || $(this).attr('id') || $(this).text() || 'Unset';
-		_gaq.push(['_trackEvent', 'External link', gaAction, href]);
+		AnalyticsHelper.trackEvent('External link', gaAction, href);
 	});
 });
 
@@ -159,17 +162,22 @@ jQuery(document).ready(function($){
 */
 var OptionFormManager = {
 	/**
-	* Init form from localStorage (saved settings)
+	* Init form from chrome.storage.local (saved settings)
 	*/
-	init: function(){
-		var format = localStorage['format'] ? localStorage['format'] : 'text';
-		var anchor = localStorage['anchor'] ? localStorage['anchor'] : 'url';
-		var format_custom_advanced = localStorage['format_custom_advanced'] ? localStorage['format_custom_advanced'] : '';
-		var intelligent_paste = localStorage['intelligent_paste'] == "true" ? true : false;
-		var walk_all_windows = localStorage['walk_all_windows'] == "true" ? true : false;
-		var highlighted_tab_only = localStorage['highlighted_tab_only'] == "true" ? true : false;
-		var default_action = localStorage['default_action'] ? localStorage['default_action'] : "menu";
-		var mime = localStorage['mime'] ? localStorage['mime'] : 'plaintext';
+	init: async function(){
+		const settings = await chrome.storage.local.get([
+			'format', 'anchor', 'format_custom_advanced', 'intelligent_paste',
+			'walk_all_windows', 'highlighted_tab_only', 'default_action', 'mime'
+		]);
+		
+		const format = settings.format || 'text';
+		const anchor = settings.anchor || 'url';
+		const format_custom_advanced = settings.format_custom_advanced || '';
+		const intelligent_paste = settings.intelligent_paste === 'true';
+		const walk_all_windows = settings.walk_all_windows === 'true';
+		const highlighted_tab_only = settings.highlighted_tab_only === 'true';
+		const default_action = settings.default_action || 'menu';
+		const mime = settings.mime || 'plaintext';
 		
 		// Coche Format
 		this.cocherFormat(format);
@@ -216,17 +224,13 @@ var OptionFormManager = {
 	},
 
 	/**
-	* Delete options
+	* Reset all options
 	*/
-	optionsReset: function(){
-		delete(localStorage["format"]);
-		delete(localStorage["anchor"]);
-		delete(localStorage["format_custom_advanced"]);
-		delete(localStorage["intelligent_paste"]);
-		delete(localStorage["walk_all_windows"]);
-		delete(localStorage["highlighted_tab_only"]);
-		delete(localStorage["default_action"]);
-		delete(localStorage["mime"]);
-		this.init();
+	optionsReset: async function(){
+		await chrome.storage.local.remove([
+			"format", "anchor", "format_custom_advanced", "intelligent_paste",
+			"walk_all_windows", "highlighted_tab_only", "default_action", "mime"
+		]);
+		await this.init();
 	}
 };
