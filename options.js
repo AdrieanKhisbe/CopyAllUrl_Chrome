@@ -1,32 +1,5 @@
-// No longer need background page reference in V3
-
-// Analytics helper for options page
-const AnalyticsHelper = {
-    gaAccount: 'UA-30512078-5',
-    trackEvent(category, action, label, value) {
-        console.log('Analytics:', category, action, label, value);
-    }
-};
-
 jQuery(document).ready(function($){
-	// Définition du bouton email
-	var email = (function(){
-		coded = "49vVNJ@y36Ws4sWA.4VN"
-		key = "bP3Oc7k8xzM2dnm0oWZplqEw4SKf1UDBr6NeVCTAshItiLYyjQu5vXHJFRGag9"
-		shift = coded.length
-		output = ""
-		for (i = 0; i < coded.length; i++) {
-			if (key.indexOf(coded.charAt(i)) == -1) {
-				ltr = coded.charAt(i)
-				output += (ltr)
-			} else {
-				ltr = (key.indexOf(coded.charAt(i)) - shift + key.length) % key.length
-				output += (key.charAt(ltr))
-			}
-		}
-		return output;
-	})();
-	$('#contact-link').attr('href', 'mailto:'+email).find('span').html(email);
+	// TODO: maybe rewrite without jQuery
 
 	// Affichage version
 	$('#cpau_version_label').html(chrome.runtime.getManifest().version);
@@ -84,7 +57,6 @@ jQuery(document).ready(function($){
 
 	// Reset
 	$('#reset_settings').click(function(e){
-		AnalyticsHelper.trackEvent('Internal link', 'Reset settings', '');
 		OptionFormManager.optionsReset();
 	});
 
@@ -103,7 +75,6 @@ jQuery(document).ready(function($){
 			return;
 		}
 		var gaAction = $(this).data('galinkid') || $(this).attr('id') || $(this).text() || 'Unset';
-		AnalyticsHelper.trackEvent('Internal link', gaAction, href);
 		if ($(this).hasClass('on-new-tab')) {
 			chrome.tabs.create({url: href});
 		} else {
@@ -119,41 +90,6 @@ jQuery(document).ready(function($){
 				+ "<em>This notice will go off automatically</em>";
 			$('#recently-updated').html(content).show();
 		}
-	});
-
-	// Tracking events
-	$('.hero-unit .paypal-donate form').click(function(e){
-		e.stopImmediatePropagation();
-		AnalyticsHelper.trackEvent('Donate', 'Paypal', 'Header');
-	});
-	$('#donate-paypal form').click(function(e){
-		e.stopImmediatePropagation();
-		AnalyticsHelper.trackEvent('Donate', 'Paypal', 'About');
-	});
-	$('#donate-flattr a').click(function(e){
-		e.stopImmediatePropagation();
-		AnalyticsHelper.trackEvent('Donate', 'Flattr', 'About');
-	});
-	$('#donate-bitcoin img').click(function(e){
-		e.stopImmediatePropagation();
-		AnalyticsHelper.trackEvent('Donate', 'Bitcoin', 'About');
-	});
-	$('#contact-link').click(function(e){
-		e.stopImmediatePropagation();
-		AnalyticsHelper.trackEvent('Internal link', 'Email', '');
-	});
-	$('a').click(function(e){
-		var href = $(this).attr('href');
-		try {
-			if (!href.match(/^\s*http/i)) {
-				return;
-			}
-		} catch(ex) {
-			return;
-		}
-		e.stopImmediatePropagation();
-		var gaAction = $(this).data('galinkid') || $(this).attr('id') || $(this).text() || 'Unset';
-		AnalyticsHelper.trackEvent('External link', gaAction, href);
 	});
 });
 

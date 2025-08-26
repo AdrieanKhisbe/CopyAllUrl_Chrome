@@ -1,6 +1,6 @@
 /**
  * Service Worker Background Script for Manifest V3
- * Migrated from background.js - removed DOM dependencies and jQuery
+ * removed DOM dependencies and jQuery
  */
 
 /**
@@ -12,7 +12,7 @@ const Clipboard = {
      */
     async ensureOffscreenDocument() {
         if (await chrome.offscreen.hasDocument?.()) return;
-        
+
         await chrome.offscreen.createDocument({
             url: chrome.runtime.getURL('offscreen.html'),
             reasons: ['CLIPBOARD'],
@@ -27,7 +27,7 @@ const Clipboard = {
      */
     async write(str, extended_mime) {
         await this.ensureOffscreenDocument();
-        
+
         return new Promise((resolve, reject) => {
             chrome.runtime.sendMessage({
                 target: 'offscreen',
@@ -50,7 +50,7 @@ const Clipboard = {
      */
     async read() {
         await this.ensureOffscreenDocument();
-        
+
         return new Promise((resolve, reject) => {
             chrome.runtime.sendMessage({
                 target: 'offscreen',
@@ -77,7 +77,7 @@ const Action = {
     async copy(opt) {
         // Get tab query parameters
         const tabQuery = { windowId: opt.window.id };
-        
+
         // Check if "Copy tabs from all windows" is enabled
         try {
             const result = await chrome.storage.local.get(['walk_all_windows']);
@@ -85,24 +85,24 @@ const Action = {
                 delete tabQuery.windowId;
             }
         } catch(ex) {}
-        
+
         const tabs = await chrome.tabs.query(tabQuery);
-        
+
         // Get configuration from storage
         const config = await chrome.storage.local.get([
             'format', 'highlighted_tab_only', 'mime'
         ]);
-        
+
         const format = config.format || 'text';
         const highlighted_tab_only = config.highlighted_tab_only === 'true';
         const extended_mime = config.mime === 'html';
-        
+
         // Filter tabs if needed
         let filteredTabs = tabs;
         if (highlighted_tab_only) {
             filteredTabs = tabs.filter(tab => tab.highlighted);
         }
-        
+
         // Generate output text
         let outputText = '';
         switch (format) {
@@ -118,18 +118,16 @@ const Action = {
             default:
                 outputText = CopyTo.text(filteredTabs);
         }
-        
+
         // Copy to clipboard
         await Clipboard.write(outputText, extended_mime && format === 'html');
-        
+
         // Send message to popup
         chrome.runtime.sendMessage({
             type: "copy",
             copied_url: filteredTabs.length
         });
-        
-        // Track event
-        AnalyticsHelper.trackEvent('Action', opt.gaEvent.action, opt.gaEvent.label, filteredTabs.length);
+
     },
 
     /**
@@ -139,17 +137,17 @@ const Action = {
     async paste(opt) {
         try {
             const clipboardString = await Clipboard.read();
-            
+
             // Extract URLs - intelligent paste or line by line
             const config = await chrome.storage.local.get(['intelligent_paste']);
             let urlList;
-            
+
             if (config.intelligent_paste === 'true') {
                 urlList = clipboardString.match(/(https?|ftp|ssh|mailto):\/\/[a-z0-9\/:%_+.,#?!@&=-]+/gi);
             } else {
                 urlList = clipboardString.split('\n');
             }
-            
+
             if (!urlList) {
                 chrome.runtime.sendMessage({
                     type: "paste",
@@ -157,24 +155,22 @@ const Action = {
                 });
                 return;
             }
-            
+
             // Extract URLs from HTML format if present
             urlList = urlList.map(url => {
                 const matches = url.match(/<a[^>]+href="([^"]+)"/i);
                 return matches ? matches[1] : url.trim();
             }).filter(url => url && url !== '');
-            
+
             // Open all URLs in new tabs
             for (const url of urlList) {
                 await chrome.tabs.create({ url: url });
             }
-            
+
             // Send success message to popup
             chrome.runtime.sendMessage({ type: "paste" });
-            
-            // Track event
-            AnalyticsHelper.trackEvent('Action', opt.gaEvent.action, opt.gaEvent.label, urlList.length);
-            
+
+
         } catch (error) {
             chrome.runtime.sendMessage({
                 type: "paste",
@@ -193,7 +189,7 @@ const CopyTo = {
         return new Promise(async (resolve) => {
             const config = await chrome.storage.local.get(['anchor']);
             const anchor = config.anchor || 'url';
-            
+
             let s = '';
             for (const tab of tabs) {
                 let rowAnchor = tab.url;
@@ -212,11 +208,11 @@ const CopyTo = {
     custom: async function(tabs) {
         const config = await chrome.storage.local.get(['format_custom_advanced']);
         const template = config.format_custom_advanced;
-        
+
         if (!template) {
             return 'ERROR : Row template is empty ! (see options page)';
         }
-        
+
         let s = '';
         for (const tab of tabs) {
             let currentRow = template;
@@ -244,24 +240,15 @@ const CopyTo = {
  */
 chrome.commands.onCommand.addListener(async (command) => {
     const window = await chrome.windows.getCurrent();
-    
+
     switch (command) {
         case "copy":
-            const copyEvent = {
-                action: 'Copy',
-                label: 'Command',
-                actionMeta: await AnalyticsHelper.getActionMeta("copy")
-            };
-            await Action.copy({ window: window, gaEvent: copyEvent });
+            await Action.copy({ window: window});
             break;
-            
+
         case "paste":
-            const pasteEvent = {
-                action: 'Paste',
-                label: 'Command',
-                actionMeta: await AnalyticsHelper.getActionMeta("paste")
-            };
-            await Action.paste({ gaEvent: pasteEvent });
+
+            await Action.paste({});
             break;
     }
 });
@@ -276,7 +263,7 @@ const UpdateManager = {
         try {
             const result = await chrome.storage.local.get(['update_last_time']);
             if (!result.update_last_time) return false;
-            
+
             const timeDiff = new Date().getTime() - new Date(parseInt(result.update_last_time)).getTime();
             return timeDiff < 1000 * 3600 * 24;
         } catch (ex) {
@@ -312,12 +299,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         'update_last_time': new Date().getTime(),
         'update_previous_version': details.previousVersion
     });
-    
+
     UpdateManager.runtimeOnInstalledStatus = "Updated";
     await UpdateManager.setBadge();
 
-    // Track update event
-    AnalyticsHelper.trackEvent('Lifecycle', 'Update', details.previousVersion);
 
     // Show notification
     chrome.notifications.create("cpau_update_notification", {
@@ -333,63 +318,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
  */
 chrome.notifications.onClicked.addListener((notificationId) => {
     if (notificationId === "cpau_update_notification") {
-        AnalyticsHelper.trackEvent('Internal link', 'Notification', 'http://finalclap.github.io/CopyAllUrl_Chrome/');
         chrome.tabs.create({ url: 'http://finalclap.github.io/CopyAllUrl_Chrome/' });
     }
 });
 
-/**
- * Analytics helper (simplified for service worker)
- */
-const AnalyticsHelper = {
-    gaAccount: 'UA-30512078-5',
-
-    async getShortSettings() {
-        const settings = await chrome.storage.local.get([
-            'format', 'anchor', 'default_action', 'mime', 
-            'highlighted_tab_only', 'intelligent_paste', 'walk_all_windows'
-        ]);
-        
-        return {
-            fm: settings.format || 'text',
-            an: settings.anchor || 'url',
-            da: settings.default_action || 'menu',
-            mm: settings.mime || 'plaintext',
-            hl: settings.highlighted_tab_only === 'true' ? 1 : 0,
-            ip: settings.intelligent_paste === 'true' ? 1 : 0,
-            ww: settings.walk_all_windows === 'true' ? 1 : 0
-        };
-    },
-
-    async getActionMeta(action) {
-        const settings = await chrome.storage.local.get([
-            'format', 'anchor', 'mime', 'highlighted_tab_only', 
-            'walk_all_windows', 'intelligent_paste'
-        ]);
-        
-        switch (action) {
-            case "copy":
-                return {
-                    fm: settings.format || 'text',
-                    an: settings.anchor || 'url',
-                    mm: settings.mime || 'plaintext',
-                    hl: settings.highlighted_tab_only === 'true' ? 1 : 0,
-                    ww: settings.walk_all_windows === 'true' ? 1 : 0
-                };
-            case "paste":
-                return {
-                    ip: settings.intelligent_paste === 'true' ? 1 : 0
-                };
-        }
-    },
-
-    // Simplified tracking for service worker
-    trackEvent(category, action, label, value) {
-        // Note: GA tracking would need to be updated for service worker context
-        // This is a placeholder for the tracking logic
-        console.log('Analytics:', category, action, label, value);
-    }
-};
 
 /**
  * Message handler for popup/options communication
@@ -399,22 +331,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.target === 'offscreen') {
         return;
     }
-    
+
     switch (message.type) {
         case 'action-copy':
             Action.copy(message).catch(console.error);
             break;
-            
+
         case 'action-paste':
             Action.paste(message).catch(console.error);
             break;
-            
+
         case 'check-recent-update':
             UpdateManager.recentUpdate().then(recentUpdate => {
                 sendResponse({ recentUpdate });
             });
             return true; // Keep message channel open for async response
-            
+
         default:
             console.log('Unknown message type:', message.type);
     }
